@@ -1,0 +1,308 @@
+---
+import Base from '../../layouts/Base.astro';
+
+const NAME_COLORS = [
+  { id: 'rose',   hex: '#b06b78' },
+  { id: 'amber',  hex: '#b8804a' },
+  { id: 'gold',   hex: '#a89048' },
+  { id: 'green',  hex: '#5a8a64' },
+  { id: 'teal',   hex: '#4a8a8a' },
+  { id: 'blue',   hex: '#5a7ab0' },
+  { id: 'violet', hex: '#8a6ab0' },
+];
+---
+
+<Base title="Guestbook" description="Sign the guestbook and leave a note.">
+  <section class="section" style="padding-top: 48px;">
+    <div class="section-header">
+      <span class="section-label">guestbook</span>
+      <span class="guestbook-count" id="gb-count"></span>
+    </div>
+
+    <p class="guestbook-intro">
+      Let me know you stopped by!
+    </p>
+
+    <button class="sign-btn" id="gb-open-btn" type="button">sign guestbook</button>
+
+    <div id="gb-list-wrap" style="margin-top: 32px;">
+      <p class="guestbook-status" id="gb-status">loading…</p>
+    </div>
+  </section>
+
+  <!-- ── Modal ── -->
+  <div class="gb-modal-backdrop" id="gb-backdrop">
+    <div class="gb-modal" role="dialog" aria-modal="true" aria-labelledby="gb-modal-title">
+      <div class="gb-modal-header">
+        <span class="gb-modal-title" id="gb-modal-title">Sign Guestbook</span>
+        <button class="gb-modal-close" id="gb-close-btn" aria-label="Close" type="button">×</button>
+      </div>
+
+      <form id="gb-form">
+        <div class="gb-field">
+          <label class="gb-label" for="gb-name">name</label>
+          <input class="gb-input" id="gb-name" name="name" type="text" maxlength="40" autocomplete="off" required />
+        </div>
+
+        <div class="gb-field">
+          <label class="gb-label" for="gb-website">website / social <span class="gb-optional">(optional)</span></label>
+          <input class="gb-input" id="gb-website" name="website" type="text" maxlength="120" autocomplete="off" placeholder="https://..." />
+        </div>
+
+        <div class="gb-field">
+          <label class="gb-label" for="gb-message">message</label>
+          <textarea class="gb-textarea" id="gb-message" name="message" maxlength="280" required></textarea>
+          <div class="gb-char-count"><span id="gb-char-count">0</span>/280</div>
+        </div>
+
+        <div class="gb-field">
+          <span class="gb-label">name color</span>
+          <div class="gb-colors" id="gb-colors">
+            {NAME_COLORS.map((c, i) => (
+              <button
+                type="button"
+                class={`gb-color-dot ${i === 0 ? 'selected' : ''}`}
+                style={`background:${c.hex};`}
+                data-color={c.hex}
+                data-id={c.id}
+                aria-label={c.id}
+              ></button>
+            ))}
+          </div>
+          <input type="hidden" id="gb-color-input" value={NAME_COLORS[0].hex} />
+          <input type="hidden" id="gb-color-id-input" value={NAME_COLORS[0].id} />
+        </div>
+
+        <p class="gb-error" id="gb-error" style="display:none;"></p>
+
+        <div class="gb-actions">
+          <button type="button" class="gb-btn-cancel" id="gb-cancel-btn">cancel</button>
+          <button type="submit" class="gb-btn-submit" id="gb-submit-btn">sign</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</Base>
+
+<script>
+  // ── Google Forms (write) + Google Sheets (read) config ─────
+  // Written once here — no env vars, so a fresh rebuild/clone can never
+  // silently lose these like it could with the old Supabase env vars.
+  const FORM_ID = '1FAIpQLSdg8xeQX6yWAh-t8dVaRzT6g7txMhxXGJNOlLSqvHCe_-ch5A';
+  const ENTRY = {
+    name: 'entry.124112503',
+    website: 'entry.924870474',
+    message: 'entry.1123468123',
+    color: 'entry.1604986853',
+  };
+  const SHEET_ID = '1EB3YC8HJkOdMlQIOgBDCYAbYtdNENmP1zi_mJU9FwaQ';
+  const GID = '1413206571';
+  const DEFAULT_COLOR = '#5a7ab0';
+
+  // Same palette as the picker below — the Google Form's "Color" dropdown
+  // stores the id (rose/amber/...), which we map back to a hex value here.
+  const COLOR_MAP = {
+    rose:   '#b06b78',
+    amber:  '#b8804a',
+    gold:   '#a89048',
+    green:  '#5a8a64',
+    teal:   '#4a8a8a',
+    blue:   '#5a7ab0',
+    violet: '#8a6ab0',
+  };
+
+  const FORM_SUBMIT_URL = `https://docs.google.com/forms/d/e/${FORM_ID}/formResponse`;
+  const SHEET_READ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${GID}`;
+
+  const listWrap   = document.getElementById('gb-list-wrap');
+  const statusEl   = document.getElementById('gb-status');
+  const countEl    = document.getElementById('gb-count');
+
+  const backdrop    = document.getElementById('gb-backdrop');
+  const openBtn      = document.getElementById('gb-open-btn');
+  const closeBtn      = document.getElementById('gb-close-btn');
+  const cancelBtn      = document.getElementById('gb-cancel-btn');
+  const form            = document.getElementById('gb-form');
+  const nameInput         = document.getElementById('gb-name');
+  const websiteInput       = document.getElementById('gb-website');
+  const msgInput            = document.getElementById('gb-message');
+  const charCount            = document.getElementById('gb-char-count');
+  const colorWrap              = document.getElementById('gb-colors');
+  const colorInput               = document.getElementById('gb-color-input');
+  const colorIdInput             = document.getElementById('gb-color-id-input');
+  const errorEl                    = document.getElementById('gb-error');
+  const submitBtn                    = document.getElementById('gb-submit-btn');
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str ?? '';
+    return div.innerHTML;
+  }
+
+  function linkify(website, nameHtml) {
+    const site = (website || '').trim();
+    if (!site) return nameHtml;
+    const href = /^https?:\/\//i.test(site) ? site : `https://${site}`;
+    try {
+      new URL(href);
+    } catch {
+      return nameHtml;
+    }
+    return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${nameHtml}</a>`;
+  }
+
+  // ── Reading entries from the published Google Sheet ────────
+  // Columns, in order: Timestamp, Name, Website/Social, Message[, Color]
+  function parseGvizResponse(text) {
+    const match = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\);?\s*$/);
+    if (!match) throw new Error('unexpected sheet response');
+    const json = JSON.parse(match[1]);
+    const rows = json.table.rows || [];
+    return rows.map(row => {
+      const cell = (i) => (row.c && row.c[i] ? row.c[i] : null);
+      const timestampCell = cell(0);
+      return {
+        date: timestampCell ? (timestampCell.f || timestampCell.v || '') : '',
+        name: cell(1)?.v || 'anonymous',
+        website: cell(2)?.v || '',
+        message: cell(3)?.v || '',
+        color: COLOR_MAP[cell(4)?.v] || DEFAULT_COLOR,
+      };
+    }).filter(e => e.name || e.message);
+  }
+
+  function renderEntries(entries) {
+    if (!entries || entries.length === 0) {
+      listWrap.innerHTML = '<p class="guestbook-empty">no entries yet — be the first to sign.</p>';
+      countEl.textContent = '';
+      return;
+    }
+
+    countEl.textContent = `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`;
+
+    // newest first — rows arrive in the sheet in submission order
+    const ordered = [...entries].reverse();
+
+    const html = ordered.map(e => {
+      const color = e.color || DEFAULT_COLOR;
+      const nameHtml = escapeHtml(e.name);
+      return `
+      <div class="guestbook-entry">
+        <div class="guestbook-entry-bar" style="background:${escapeHtml(color)};"></div>
+        <div>
+          <div class="guestbook-entry-name" style="color:${escapeHtml(color)};">${linkify(e.website, nameHtml)}</div>
+          <div class="guestbook-entry-text">${escapeHtml(e.message)}</div>
+          <div class="guestbook-entry-footer">
+            <span class="guestbook-entry-date">${escapeHtml(e.date)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+    }).join('');
+
+    listWrap.innerHTML = `<div class="guestbook-list">${html}</div>`;
+  }
+
+  async function loadEntries() {
+    try {
+      const res = await fetch(`${SHEET_READ_URL}&_=${Date.now()}`);
+      if (!res.ok) throw new Error('failed to load');
+      const text = await res.text();
+      const entries = parseGvizResponse(text);
+      renderEntries(entries);
+    } catch (err) {
+      statusEl.textContent = "couldn't load the guestbook right now — try refreshing.";
+      listWrap.innerHTML = '';
+      listWrap.appendChild(statusEl);
+    }
+  }
+
+  // ── Modal open/close ──────────────────────────────────────
+  function openModal() {
+    backdrop.classList.add('open');
+    nameInput.focus();
+  }
+
+  function closeModal() {
+    backdrop.classList.remove('open');
+    form.reset();
+    charCount.textContent = '0';
+    errorEl.style.display = 'none';
+    document.querySelectorAll('.gb-color-dot').forEach((dot, i) => {
+      dot.classList.toggle('selected', i === 0);
+    });
+    const firstDot = document.querySelector('.gb-color-dot');
+    colorInput.value = firstDot.dataset.color;
+    colorIdInput.value = firstDot.dataset.id;
+  }
+
+  openBtn.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+  cancelBtn.addEventListener('click', closeModal);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && backdrop.classList.contains('open')) closeModal();
+  });
+
+  // ── Color picker ──────────────────────────────────────────
+  colorWrap.addEventListener('click', (e) => {
+    const dot = e.target.closest('.gb-color-dot');
+    if (!dot) return;
+    document.querySelectorAll('.gb-color-dot').forEach(d => d.classList.remove('selected'));
+    dot.classList.add('selected');
+    colorInput.value = dot.dataset.color;
+    colorIdInput.value = dot.dataset.id;
+  });
+
+  // ── Char counter ──────────────────────────────────────────
+  msgInput.addEventListener('input', () => {
+    charCount.textContent = String(msgInput.value.length);
+  });
+
+  // ── Submit ────────────────────────────────────────────────
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.style.display = 'none';
+
+    const name = nameInput.value.trim();
+    const website = websiteInput.value.trim();
+    const message = msgInput.value.trim();
+    const colorId = colorIdInput.value;
+
+    if (!name || !message) return;
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'signing…';
+
+    const body = new URLSearchParams();
+    body.set(ENTRY.name, name);
+    body.set(ENTRY.website, website);
+    body.set(ENTRY.message, message);
+    if (ENTRY.color) body.set(ENTRY.color, colorId);
+
+    try {
+      // Google Forms doesn't send CORS headers back, so the response is
+      // opaque (mode: 'no-cors') — we can't read success/failure from it,
+      // but the submission itself goes through fine.
+      await fetch(FORM_SUBMIT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+
+      closeModal();
+      // Give Forms→Sheets a moment to propagate, then refresh the list.
+      statusEl.textContent = 'loading…';
+      setTimeout(loadEntries, 1500);
+    } catch (err) {
+      errorEl.textContent = "couldn't sign right now — try again in a moment.";
+      errorEl.style.display = 'block';
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'sign';
+    }
+  });
+
+  loadEntries();
+</script>

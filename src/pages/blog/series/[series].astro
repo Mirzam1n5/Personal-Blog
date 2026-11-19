@@ -1,0 +1,39 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+import { groupBySeries } from '../../../utils/series';
+
+export async function getStaticPaths() {
+  const allPosts = await getCollection('blog');
+  const groups = groupBySeries(allPosts);
+  return groups.map(g => ({
+    params: { series: g.slug },
+    props: { name: g.name, posts: g.posts },
+  }));
+}
+
+const { name, posts } = Astro.props;
+
+function formatDate(date) {
+  return new Date(date).toISOString().slice(0, 7);
+}
+---
+
+<Base title={name}>
+  <section class="section" style="padding-top: 48px;">
+    <div class="section-header">
+      <span class="section-label">series</span>
+      <a href="/blog" class="see-more">all posts</a>
+    </div>
+    <h1 class="post-page-title" style="font-size: 24px; margin-bottom: 24px;">{name}</h1>
+    <div class="posts-list">
+      {posts.map((post, i) => (
+        <a href={`/blog/${post.slug}`} class="post-item">
+          <span class="post-date">{formatDate(post.data.date)}</span>
+          <span class="post-title">{post.data.title}</span>
+          <span class="post-title-tag">{i + 1}/{posts.length}</span>
+        </a>
+      ))}
+    </div>
+  </section>
+</Base>

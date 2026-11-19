@@ -1,0 +1,18 @@
+{
+  "name": "mirzam-blog",
+  "type": "module",
+  "version": "0.0.1",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/rss": "^4.0.18",
+    "@rehype-pretty/transformers": "^0.13.2",
+    "astro": "^4.16.0",
+    "rehype-pretty-code": "^0.14.4",
+    "remark-github-blockquote-alert": "^2.1.0",
+    "unist-util-visit": "^5.1.0"
+  }
+}

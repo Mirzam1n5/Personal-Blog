@@ -1,0 +1,128 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+import { seriesSlug, sortSeriesPosts } from '../../utils/series';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('blog');
+  return posts.map(post => ({
+    params: { slug: post.slug },
+    props: { post, allPosts: posts },
+  }));
+}
+
+const { post, allPosts } = Astro.props;
+const { Content, headings } = await post.render();
+
+const tocHeadings = headings.filter(h => h.depth === 2 || h.depth === 3);
+
+function formatDateLong(date: string | Date): string {
+  return new Date(date).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+let seriesInfo = null;
+if (post.data.series) {
+  const seriesPosts = sortSeriesPosts(allPosts.filter(p => p.data.series === post.data.series));
+  const idx = seriesPosts.findIndex(p => p.slug === post.slug);
+  seriesInfo = {
+    slug: seriesSlug(post.data.series),
+    position: idx + 1,
+    total: seriesPosts.length,
+    prev: idx > 0 ? seriesPosts[idx - 1] : null,
+    next: idx < seriesPosts.length - 1 ? seriesPosts[idx + 1] : null,
+  };
+}
+---
+
+<Base title={post.data.title} description={post.data.description ?? post.data.title}>
+  <div class="post-page-wrap">
+    <article class="post-page">
+      <a href="/blog" class="post-page-back">← all posts</a>
+      <p class="post-page-meta">
+        {formatDateLong(post.data.date)}
+        {post.data.tags && post.data.tags.map((t: string) => ` · ${t}`)}
+      </p>
+
+      {seriesInfo && (
+        <a href={`/blog/series/${seriesInfo.slug}`} class="series-badge">
+          {post.data.series} — part {seriesInfo.position}/{seriesInfo.total}
+        </a>
+      )}
+
+      <h1 class="post-page-title">{post.data.title}</h1>
+      <div class="post-page-content">
+        <Content />
+      </div>
+
+      {seriesInfo && (seriesInfo.prev || seriesInfo.next) && (
+        <nav class="series-nav">
+          {seriesInfo.prev ? (
+            <a href={`/blog/${seriesInfo.prev.slug}`} class="series-nav-link series-nav-prev">
+              <span class="series-nav-label">← previous in series</span>
+              <span class="series-nav-title">{seriesInfo.prev.data.title}</span>
+            </a>
+          ) : <span></span>}
+          {seriesInfo.next ? (
+            <a href={`/blog/${seriesInfo.next.slug}`} class="series-nav-link series-nav-next">
+              <span class="series-nav-label">next in series →</span>
+              <span class="series-nav-title">{seriesInfo.next.data.title}</span>
+            </a>
+          ) : <span></span>}
+        </nav>
+      )}
+
+      <p class="post-license">
+        Licensed under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.
+      </p>
+    </article>
+
+    {tocHeadings.length > 1 && (
+      <aside class="post-toc" id="post-toc">
+        <div class="post-toc-inner">
+          <p class="post-toc-label">contents</p>
+          <nav>
+            {tocHeadings.map(h => (
+              <a
+                href={`#${h.slug}`}
+                class="post-toc-link"
+                data-depth={h.depth}
+                data-slug={h.slug}
+              >
+                {h.text}
+              </a>
+            ))}
+          </nav>
+        </div>
+      </aside>
+    )}
+  </div>
+</Base>
+
+<script>
+  // Highlights the current section in the sidebar TOC as the reader scrolls.
+  const toc = document.getElementById('post-toc');
+  if (toc) {
+    const links = Array.from(toc.querySelectorAll('.post-toc-link'));
+    const targets = links
+      .map(link => document.getElementById(link.dataset.slug))
+      .filter(Boolean);
+
+    if (targets.length) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const slug = entry.target.id;
+            links.forEach(l => l.classList.toggle('active', l.dataset.slug === slug));
+          }
+        },
+        { rootMargin: '0px 0px -70% 0px', threshold: 0 }
+      );
+      targets.forEach(t => observer.observe(t));
+    }
+  }
+</script>

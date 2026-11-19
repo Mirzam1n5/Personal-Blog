@@ -1,0 +1,116 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+import { groupBySeries } from '../../utils/series';
+
+const allPosts = await getCollection('blog');
+const posts = allPosts.sort(
+  (a, b) => new Date(b.data.date).getTime() - new Date(a.data.date).getTime()
+);
+const seriesGroups = groupBySeries(allPosts);
+
+function formatDate(date) {
+  return new Date(date).toISOString().slice(0, 7);
+}
+
+const seriesPosition = new Map();
+for (const g of seriesGroups) {
+  g.posts.forEach((p, i) => seriesPosition.set(p.slug, `${i + 1}/${g.posts.length}`));
+}
+
+const tagCounts = new Map();
+for (const post of posts) {
+  for (const t of post.data.tags ?? []) {
+    tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+  }
+}
+const allTags = [...tagCounts.keys()].sort((a, b) => a.localeCompare(b));
+---
+
+<Base title="Blog">
+  {seriesGroups.length > 0 && (
+    <section class="section" style="padding-top: 48px;">
+      <div class="section-header">
+        <span class="section-label">series</span>
+      </div>
+      <div class="series-list">
+        {seriesGroups.map(g => (
+          <a href={`/blog/series/${g.slug}`} class="series-item">
+            <span class="series-name">{g.name}</span>
+            <span class="series-count">{g.posts.length} posts</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  )}
+
+  <section class="section" style={seriesGroups.length > 0 ? '' : 'padding-top: 48px;'}>
+    <div class="section-header">
+      <span class="section-label">writing</span>
+      <a href="/rss.xml" class="see-more" target="_blank" rel="noopener">rss</a>
+    </div>
+
+    {allTags.length > 0 && (
+      <div class="tag-filter" id="tag-filter">
+        <button type="button" class="tag-filter-btn active" data-tag="">all <span class="tag-filter-count">{posts.length}</span></button>
+        {allTags.map(t => (
+          <button type="button" class="tag-filter-btn" data-tag={t}>{t} <span class="tag-filter-count">{tagCounts.get(t)}</span></button>
+        ))}
+      </div>
+    )}
+
+    {posts.length === 0 ? (
+      <p style="color: var(--text-dim); font-size: 12px; padding: 16px 0;">no posts yet.</p>
+    ) : (
+      <div class="posts-grid" id="posts-grid">
+        {posts.map(post => (
+          <a
+            href={`/blog/${post.slug}`}
+            class="post-card"
+            data-tags={(post.data.tags ?? []).join('|')}
+          >
+            <div class="post-card-meta">
+              <span class="post-date">{formatDate(post.data.date)}</span>
+              <span class="post-tag">
+                {post.data.series
+                  ? `series · ${seriesPosition.get(post.slug)}`
+                  : (post.data.tags?.[0] ?? '')}
+              </span>
+            </div>
+            <div class="post-card-title">{post.data.title}</div>
+          </a>
+        ))}
+        <p class="posts-empty" id="posts-empty" style="display:none;">no posts with this tag.</p>
+      </div>
+    )}
+  </section>
+</Base>
+
+<script>
+  const filterWrap = document.getElementById('tag-filter');
+  const grid = document.getElementById('posts-grid');
+  const emptyMsg = document.getElementById('posts-empty');
+
+  if (filterWrap && grid) {
+    filterWrap.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('.tag-filter-btn') as HTMLElement | null;
+      if (!btn) return;
+
+      filterWrap.querySelectorAll('.tag-filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      const tag = btn.dataset.tag;
+      const cards = grid.querySelectorAll('.post-card');
+      let visibleCount = 0;
+
+      cards.forEach(card => {
+        const tags = (card.getAttribute('data-tags') || '').split('|').filter(Boolean);
+        const show = !tag || tags.includes(tag);
+        (card as HTMLElement).style.display = show ? '' : 'none';
+        if (show) visibleCount++;
+      });
+
+      if (emptyMsg) emptyMsg.style.display = visibleCount === 0 ? '' : 'none';
+    });
+  }
+</script>
