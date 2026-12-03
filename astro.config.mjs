@@ -30,8 +30,7 @@ export default defineConfig({
         {
           theme: { light: 'github-light', dark: 'github-dark' },
           keepBackground: false,
-          defaultColor: false,   
-                              
+          defaultColor: false,
           transformers: [
             transformerCopyButton({ visibility: 'hover', feedbackDuration: 2500 }),
           ],

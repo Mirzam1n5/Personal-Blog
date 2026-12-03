@@ -24,8 +24,6 @@
             --accent:         #5a7ab0;
           }
           @media (prefers-color-scheme: dark) {
-            /* No JS toggle available on this static feed page, so we fall
-               back to the reader's OS-level preference instead. */
             :root {
               --bg:             #212631;
               --bg-card:        #1a1f2b;

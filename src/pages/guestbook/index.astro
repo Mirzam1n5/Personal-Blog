@@ -86,8 +86,6 @@ const NAME_COLORS = [
 
 <script>
   // ── Google Forms (write) + Google Sheets (read) config ─────
-  // Written once here — no env vars, so a fresh rebuild/clone can never
-  // silently lose these like it could with the old Supabase env vars.
   const FORM_ID = '1FAIpQLSdg8xeQX6yWAh-t8dVaRzT6g7txMhxXGJNOlLSqvHCe_-ch5A';
   const ENTRY = {
     name: 'entry.124112503',
@@ -98,9 +96,6 @@ const NAME_COLORS = [
   const SHEET_ID = '1EB3YC8HJkOdMlQIOgBDCYAbYtdNENmP1zi_mJU9FwaQ';
   const GID = '1413206571';
   const DEFAULT_COLOR = '#5a7ab0';
-
-  // Same palette as the picker below — the Google Form's "Color" dropdown
-  // stores the id (rose/amber/...), which we map back to a hex value here.
   const COLOR_MAP = {
     rose:   '#b06b78',
     amber:  '#b8804a',
@@ -152,7 +147,6 @@ const NAME_COLORS = [
   }
 
   // ── Reading entries from the published Google Sheet ────────
-  // Columns, in order: Timestamp, Name, Website/Social, Message[, Color]
   function parseGvizResponse(text) {
     const match = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\);?\s*$/);
     if (!match) throw new Error('unexpected sheet response');
@@ -179,8 +173,6 @@ const NAME_COLORS = [
     }
 
     countEl.textContent = `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`;
-
-    // newest first — rows arrive in the sheet in submission order
     const ordered = [...entries].reverse();
 
     const html = ordered.map(e => {
@@ -281,9 +273,6 @@ const NAME_COLORS = [
     if (ENTRY.color) body.set(ENTRY.color, colorId);
 
     try {
-      // Google Forms doesn't send CORS headers back, so the response is
-      // opaque (mode: 'no-cors') — we can't read success/failure from it,
-      // but the submission itself goes through fine.
       await fetch(FORM_SUBMIT_URL, {
         method: 'POST',
         mode: 'no-cors',
@@ -292,7 +281,6 @@ const NAME_COLORS = [
       });
 
       closeModal();
-      // Give Forms→Sheets a moment to propagate, then refresh the list.
       statusEl.textContent = 'loading…';
       setTimeout(loadEntries, 1500);
     } catch (err) {
