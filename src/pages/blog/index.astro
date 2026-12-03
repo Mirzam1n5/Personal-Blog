@@ -1,35 +1,63 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Note from '../../components/Note.astro';
 import { getCollection } from 'astro:content';
 import { groupBySeries } from '../../utils/series';
+import { isNote, isArticle, byDateDesc } from '../../utils/notes';
 
-const allPosts = await getCollection('blog');
-const posts = allPosts.sort(
-  (a, b) => new Date(b.data.date).getTime() - new Date(a.data.date).getTime()
-);
-const seriesGroups = groupBySeries(allPosts);
+const everything = await getCollection('blog');
+const articles = everything.filter(isArticle).sort(byDateDesc);
+const notes = everything.filter(isNote).sort(byDateDesc);
+const seriesGroups = groupBySeries(articles);
 
 function formatDate(date) {
   return new Date(date).toISOString().slice(0, 7);
 }
-
 const seriesPosition = new Map();
 for (const g of seriesGroups) {
   g.posts.forEach((p, i) => seriesPosition.set(p.slug, `${i + 1}/${g.posts.length}`));
 }
-
 const tagCounts = new Map();
-for (const post of posts) {
-  for (const t of post.data.tags ?? []) {
+for (const entry of everything) {
+  for (const t of entry.data.tags ?? []) {
     tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
   }
 }
 const allTags = [...tagCounts.keys()].sort((a, b) => a.localeCompare(b));
+const showKindSwitch = articles.length > 0 && notes.length > 0;
 ---
 
 <Base title="Blog">
+  <section class="section" style="padding-top: 48px;">
+    <div class="section-header">
+      <span class="section-label">blog</span>
+      <a href="/rss.xml" class="see-more" target="_blank" rel="noopener">rss</a>
+    </div>
+
+    {showKindSwitch && (
+      <div class="tag-filter kind-filter" id="kind-filter">
+        <button type="button" class="tag-filter-btn active" data-kind="">all <span class="tag-filter-count">{everything.length}</span></button>
+        <button type="button" class="tag-filter-btn" data-kind="articles">articles <span class="tag-filter-count">{articles.length}</span></button>
+        <button type="button" class="tag-filter-btn" data-kind="notes">notes <span class="tag-filter-count">{notes.length}</span></button>
+      </div>
+    )}
+
+    {allTags.length > 0 && (
+      <div class="tag-filter" id="tag-filter">
+        <button type="button" class="tag-filter-btn active" data-tag="">any tag</button>
+        {allTags.map(t => (
+          <button type="button" class="tag-filter-btn" data-tag={t}>{t} <span class="tag-filter-count">{tagCounts.get(t)}</span></button>
+        ))}
+      </div>
+    )}
+
+    {everything.length === 0 && (
+      <p style="color: var(--text-dim); font-size: 12px; padding: 16px 0;">nothing here yet.</p>
+    )}
+  </section>
+
   {seriesGroups.length > 0 && (
-    <section class="section" style="padding-top: 48px;">
+    <section class="section" id="sec-series">
       <div class="section-header">
         <span class="section-label">series</span>
       </div>
@@ -44,26 +72,13 @@ const allTags = [...tagCounts.keys()].sort((a, b) => a.localeCompare(b));
     </section>
   )}
 
-  <section class="section" style={seriesGroups.length > 0 ? '' : 'padding-top: 48px;'}>
-    <div class="section-header">
-      <span class="section-label">writing</span>
-      <a href="/rss.xml" class="see-more" target="_blank" rel="noopener">rss</a>
-    </div>
-
-    {allTags.length > 0 && (
-      <div class="tag-filter" id="tag-filter">
-        <button type="button" class="tag-filter-btn active" data-tag="">all <span class="tag-filter-count">{posts.length}</span></button>
-        {allTags.map(t => (
-          <button type="button" class="tag-filter-btn" data-tag={t}>{t} <span class="tag-filter-count">{tagCounts.get(t)}</span></button>
-        ))}
+  {articles.length > 0 && (
+    <section class="section" id="sec-articles">
+      <div class="section-header">
+        <span class="section-label">articles</span>
       </div>
-    )}
-
-    {posts.length === 0 ? (
-      <p style="color: var(--text-dim); font-size: 12px; padding: 16px 0;">no posts yet.</p>
-    ) : (
       <div class="posts-grid" id="posts-grid">
-        {posts.map(post => (
+        {articles.map(post => (
           <a
             href={`/blog/${post.slug}`}
             class="post-card"
@@ -80,37 +95,90 @@ const allTags = [...tagCounts.keys()].sort((a, b) => a.localeCompare(b));
             <div class="post-card-title">{post.data.title}</div>
           </a>
         ))}
-        <p class="posts-empty" id="posts-empty" style="display:none;">no posts with this tag.</p>
       </div>
-    )}
-  </section>
+    </section>
+  )}
+
+  <p class="posts-empty section" id="blog-empty" style="display:none;">nothing matches that combination.</p>
+
+  {notes.length > 0 && (
+    <section class="section" id="sec-notes">
+      <div class="section-header">
+        <span class="section-label">notes</span>
+      </div>
+      <div class="notes-list" id="notes-list">
+        {notes.map(n => <Note entry={n} />)}
+      </div>
+    </section>
+  )}
 </Base>
 
 <script>
-  const filterWrap = document.getElementById('tag-filter');
-  const grid = document.getElementById('posts-grid');
-  const emptyMsg = document.getElementById('posts-empty');
+  const kindWrap = document.getElementById('kind-filter');
+  const tagWrap = document.getElementById('tag-filter');
+  const secSeries = document.getElementById('sec-series');
+  const secArticles = document.getElementById('sec-articles');
+  const secNotes = document.getElementById('sec-notes');
+  const blogEmpty = document.getElementById('blog-empty');
 
-  if (filterWrap && grid) {
-    filterWrap.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest('.tag-filter-btn') as HTMLElement | null;
-      if (!btn) return;
+  let kind = '';
+  let tag = '';
 
-      filterWrap.querySelectorAll('.tag-filter-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-
-      const tag = btn.dataset.tag;
-      const cards = grid.querySelectorAll('.post-card');
-      let visibleCount = 0;
-
-      cards.forEach(card => {
-        const tags = (card.getAttribute('data-tags') || '').split('|').filter(Boolean);
-        const show = !tag || tags.includes(tag);
-        (card as HTMLElement).style.display = show ? '' : 'none';
-        if (show) visibleCount++;
-      });
-
-      if (emptyMsg) emptyMsg.style.display = visibleCount === 0 ? '' : 'none';
+  function setActive(wrap, attr, value) {
+    if (!wrap) return;
+    wrap.querySelectorAll('.tag-filter-btn').forEach((b) => {
+      b.classList.toggle('active', (b.dataset[attr] ?? '') === value);
     });
   }
+
+  function applyFilters() {
+    const showArticles = kind === '' || kind === 'articles';
+    const showNotes = kind === '' || kind === 'notes';
+
+    if (secSeries) secSeries.style.display = showArticles && !tag ? '' : 'none';
+
+    const filterItems = (section, selector, visible) => {
+      if (!section) return 0;
+      let count = 0;
+      section.querySelectorAll(selector).forEach((el) => {
+        const tags = (el.getAttribute('data-tags') || '').split('|').filter(Boolean);
+        const show = !tag || tags.includes(tag);
+        el.style.display = show ? '' : 'none';
+        if (show) count++;
+      });
+      section.style.display = visible && count > 0 ? '' : 'none';
+      return visible ? count : 0;
+    };
+
+    const shown =
+      filterItems(secArticles, '.post-card', showArticles) +
+      filterItems(secNotes, '.note', showNotes);
+    if (blogEmpty) blogEmpty.style.display = shown === 0 ? '' : 'none';
+  }
+
+  kindWrap?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.tag-filter-btn');
+    if (!btn) return;
+    kind = btn.dataset.kind ?? '';
+    setActive(kindWrap, 'kind', kind);
+    history.replaceState(null, '', kind ? `#${kind}` : location.pathname);
+    applyFilters();
+  });
+
+  tagWrap?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.tag-filter-btn');
+    if (!btn) return;
+    tag = btn.dataset.tag ?? '';
+    setActive(tagWrap, 'tag', tag);
+    applyFilters();
+  });
+  function applyHash() {
+    const hash = location.hash.replace('#', '');
+    if (!kindWrap || !(hash === 'notes' || hash === 'articles')) return;
+    kind = hash;
+    setActive(kindWrap, 'kind', kind);
+    applyFilters();
+  }
+  applyHash();
+  window.addEventListener('hashchange', applyHash);
 </script>

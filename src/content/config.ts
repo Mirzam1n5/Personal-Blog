@@ -2,17 +2,20 @@ import { defineCollection, z } from 'astro:content';
 
 const blog = defineCollection({
   type: 'content',
-  schema: z.object({
-    title: z.string(),
-    date: z.coerce.date(),
-    description: z.string().optional(),
-    tags: z.array(z.string()).optional(),
-    // Optional: group posts into an ordered series.
-    // `series` is a free-form name shared by every post in the series (also used to build the series URL, so keep it slug-friendly).
-    // `seriesOrder` sets position within the series (1, 2, 3...). If omitted, falls back to date order.
-    series: z.string().optional(),
-    seriesOrder: z.number().optional(),
-  }),
+  schema: z
+    .object({
+      kind: z.enum(['article', 'note']).default('article'),
+      title: z.string().optional(),
+      date: z.coerce.date(),
+      description: z.string().optional(),
+      tags: z.array(z.string()).optional(),
+      series: z.string().optional(),
+      seriesOrder: z.number().optional(),
+    })
+    .refine((d) => d.kind === 'note' || Boolean(d.title), {
+      message: 'articles need a title (only notes can go without one)',
+      path: ['title'],
+    }),
 });
 
 export const collections = { blog };

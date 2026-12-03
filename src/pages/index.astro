@@ -1,26 +1,12 @@
 ---
 import Base from '../layouts/Base.astro';
+import Note from '../components/Note.astro';
 import { getCollection } from 'astro:content';
+import { isNote, isArticle, byDateDesc } from '../utils/notes';
 
-const allPosts = await getCollection('blog');
-const posts = allPosts
-  .sort((a, b) => new Date(b.data.date).getTime() - new Date(a.data.date).getTime())
-  .slice(0, 4);
-
-let projects = [];
-try {
-  const res = await fetch('https://api.github.com/users/Mirzam1n5/repos?sort=updated&per_page=6');
-  if (res.ok) {
-    const data = await res.json();
-    projects = data.filter((r) => !r.fork).slice(0, 4);
-  }
-} catch { projects = []; }
-
-function langClass(lang) {
-  if (!lang) return 'lang-other';
-  const map = { 'C':'lang-c','C++':'lang-cpp','Rust':'lang-rust','Python':'lang-python','VHDL':'lang-vhdl' };
-  return map[lang] ?? 'lang-other';
-}
+const everything = await getCollection('blog');
+const posts = everything.filter(isArticle).sort(byDateDesc).slice(0, 4);
+const latestNotes = everything.filter(isNote).sort(byDateDesc).slice(0, 3);
 
 function formatDate(date) {
   return new Date(date).toISOString().slice(0, 7);
@@ -124,39 +110,17 @@ function formatDate(date) {
     )}
   </section>
 
-  <section class="section" style="padding-top: 40px;">
-    <div class="section-header">
-      <span class="section-label">projects</span>
-      <a href="/projects" class="see-more">all projects →</a>
-    </div>
-    {projects.length === 0 ? (
-      <div class="projects-grid">
-        <a href="https://github.com/Mirzam1n5" class="project-card" target="_blank" rel="noopener">
-          <p class="project-name">rpi-sensor-hub</p>
-          <p class="project-desc">Raspberry Pi multi-sensor aggregator with I²C and SPI support. Work in progress.</p>
-          <div class="project-meta"><span class="project-lang lang-c">C</span><span>in progress</span></div>
-        </a>
-        <a href="https://github.com/Mirzam1n5" class="project-card" target="_blank" rel="noopener">
-          <p class="project-name">your-project</p>
-          <p class="project-desc">Push repos to GitHub — they'll appear here automatically.</p>
-          <div class="project-meta"><span class="project-lang lang-other">—</span></div>
-        </a>
+  {latestNotes.length > 0 && (
+    <section class="section" style="padding-top: 40px;">
+      <div class="section-header">
+        <span class="section-label">notes</span>
+        <a href="/blog#notes" class="see-more">all notes →</a>
       </div>
-    ) : (
-      <div class="projects-grid">
-        {projects.map((repo) => (
-          <a href={repo.html_url} class="project-card" target="_blank" rel="noopener">
-            <p class="project-name">{repo.name}</p>
-            <p class="project-desc">{repo.description ?? 'no description.'}</p>
-            <div class="project-meta">
-              {repo.language && <span class={`project-lang ${langClass(repo.language)}`}>{repo.language}</span>}
-              {repo.stargazers_count > 0 && <span>{repo.stargazers_count} stars</span>}
-            </div>
-          </a>
-        ))}
+      <div class="notes-list">
+        {latestNotes.map(n => <Note entry={n} />)}
       </div>
-    )}
-  </section>
+    </section>
+  )}
 </Base>
 
 <script>

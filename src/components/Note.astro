@@ -1,0 +1,23 @@
+---
+import { formatNoteDate } from '../utils/notes';
+
+interface Props {
+  entry: any;
+}
+
+const { entry } = Astro.props;
+const { Content } = await entry.render();
+const tags: string[] = entry.data.tags ?? [];
+---
+
+<article class="note" id={entry.slug} data-tags={tags.join('|')}>
+  <a href={`/blog/${entry.slug}`} class="note-date" title="permalink">{formatNoteDate(entry.data.date)}</a>
+  <div class="note-main">
+    <div class="note-body post-page-content">
+      <Content />
+    </div>
+    {tags.length > 0 && (
+      <div class="note-tags">{tags.map(t => <span>#{t}</span>)}</div>
+    )}
+  </div>
+</article>
