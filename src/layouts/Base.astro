@@ -20,13 +20,6 @@ const currentPath = Astro.url.pathname;
     <title>{title === 'Mirzam' ? 'Mirzam' : `${title} — Mirzam`}</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate" type="application/rss+xml" title="Mirzam — RSS feed" href="/rss.xml" />
-    <!--
-      Runs synchronously, before the page paints, so there's no flash of
-      the wrong theme on navigation. Light is the default (no class needed);
-      this only ever needs to *add* the .dark class when that was saved.
-      Must stay a plain, non-module inline script (is:inline) so Astro
-      doesn't defer it like it does regular <script> tags.
-    -->
     <script is:inline>
       if (localStorage.getItem('theme') === 'dark') {
         document.documentElement.classList.add('dark');
@@ -51,7 +44,6 @@ const currentPath = Astro.url.pathname;
           <ul class="nav-links">
             <li><a href="/" class={currentPath === '/' ? 'active' : ''}>home</a></li>
             <li><a href="/blog" class={currentPath.startsWith('/blog') ? 'active' : ''}>blog</a></li>
-            <li><a href="/projects" class={currentPath.startsWith('/projects') ? 'active' : ''}>projects</a></li>
             <li><a href="/guestbook" class={currentPath.startsWith('/guestbook') ? 'active' : ''}>guestbook</a></li>
           </ul>
           <button class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">
@@ -81,7 +73,6 @@ const currentPath = Astro.url.pathname;
 <script>
   // ── Theme ──────────────────────────────────────────────
   const root = document.documentElement;
-  // (the .dark class itself is already applied by the blocking script in <head>)
 
   const btn   = document.getElementById('theme-toggle');
   const label = document.getElementById('toggle-label');
